@@ -26,6 +26,8 @@ python install_audio.py 'D:/Steam/steamapps/common/Counter-Strike Source/cstrike
 
 用 SourceMod 的 spcomp 编译 **src/niko_headshot_fx.sp**，将生成的 SMX 放进 **cstrike/addons/sourcemod/plugins**。使用 **-insecure** 启动，自建 BOT 房即可使用射手确认音。**sm_niko_headshot_audio 0** 可关闭确认音。**sm_niko_fx_status** 中的 **sounds_sent** 是当前地图发给射手的次数。
 
+从 1.2 起，击杀事件标记为爆头时也会补发确认音。这涵盖只在击杀事件里标记爆头的本地伤害插件。若同一次击杀的受伤事件已经播放过音效，就只响一次。
+
 已有旧版 **0 - local headshot particles.vpk** 的用户可把它放进 **cstrike/custom**。对应粒子名为 **niko_csgo_headshot**，并由粒子清单注册。若另一套 MOD 已提供自己的 particles/particles_manifest.txt，把该粒子条目合入生效的清单。
 
 粒子使用 **sv_lan 1**。**sm_niko_fx_test** 在视角前测试粒子，**sm_niko_fx_status** 显示粒子注册状态和命中次数，**sm_niko_headshot_fx 0** 可关闭粒子。受击声仍由 CSS 自身播放，和射手确认音、粒子开关分别控制。
