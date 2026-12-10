@@ -5,10 +5,16 @@
 
 public Plugin myinfo = {
  name = "NiKo Local Headshot FX", author = "Local CSS adaptation",
- description = "LAN BOT headshot-only blood cloud and spray", version = "1.0"
+ description = "Local BOT headshot audio confirmation and optional impact particles", version = "1.1"
 };
 
 ConVar gEnabled;
+ConVar gAttackerAudio;
+static const char gHeadshotSounds[][] = {
+ "player/headshot1.wav", "player/headshot2.wav", "player/bhit_helmet-1.wav"
+};
+bool gSoundReady[sizeof(gHeadshotSounds)];
+int gAttackerSounds;
 int gParticle = -1;
 int gDispatch = -1;
 int gHits;
@@ -16,6 +22,7 @@ int gDemoRemaining;
 
 public void OnPluginStart() {
  gEnabled = CreateConVar("sm_niko_headshot_fx", "1", "Enable local headshot-only blood FX", 0, true, 0.0, true, 1.0);
+ gAttackerAudio = CreateConVar("sm_niko_headshot_audio", "1", "Confirm the human attacker's headshots against enemy bots", 0, true, 0.0, true, 1.0);
  HookEvent("player_hurt", OnHurt, EventHookMode_Post);
  RegConsoleCmd("sm_niko_fx_test", TestFX);
  RegConsoleCmd("sm_niko_fx_status", StatusFX);
@@ -39,6 +46,9 @@ public void OnMapStart() {
  gParticle = RegisterName("ParticleEffectNames", "niko_csgo_headshot");
  gDispatch = RegisterName("EffectDispatch", "ParticleEffect");
  gHits = 0;
+ gAttackerSounds = 0;
+ for (int i = 0; i < sizeof(gHeadshotSounds); i++)
+  gSoundReady[i] = PrecacheSound(gHeadshotSounds[i], true);
  gDemoRemaining = 0;
  LogMessage("Headshot particle registered: particle=%d dispatch=%d", gParticle, gDispatch);
 }
@@ -66,12 +76,22 @@ void SpawnFX(const float position[3], const float angles[3]) {
 }
 
 public void OnHurt(Event event, const char[] name, bool dontBroadcast) {
- if (!LocalEnabled() || event.GetInt("hitgroup") != 1 || event.GetInt("dmg_health") <= 0) return;
+ if (IsDedicatedServer() || event.GetInt("hitgroup") != 1 || event.GetInt("dmg_health") <= 0) return;
  int victim = GetClientOfUserId(event.GetInt("userid"));
  int attacker = GetClientOfUserId(event.GetInt("attacker"));
  if (victim <= 0 || attacker <= 0 || victim == attacker || !IsClientInGame(victim) || !IsClientInGame(attacker)) return;
  char weapon[48]; event.GetString("weapon", weapon, sizeof(weapon));
  if (StrEqual(weapon,"knife") || StrEqual(weapon,"hegrenade")) return;
+ if (gAttackerAudio.BoolValue && !IsFakeClient(attacker) && IsFakeClient(victim)
+     && GetClientTeam(attacker) >= 2 && GetClientTeam(victim) >= 2
+     && GetClientTeam(attacker) != GetClientTeam(victim)) {
+  int sound = event.GetInt("dmg_armor") > 0 ? 2 : GetRandomInt(0, 1);
+  if (gSoundReady[sound]) {
+   EmitSoundToClient(attacker, gHeadshotSounds[sound], attacker, SNDCHAN_AUTO, SNDLEVEL_NONE);
+   gAttackerSounds++;
+  }
+ }
+ if (!LocalEnabled()) return;
  float position[3], source[3], direction[3], angles[3];
  GetClientEyePosition(victim, position); GetClientEyePosition(attacker, source);
  MakeVectorFromPoints(source, position, direction); GetVectorAngles(direction, angles);
@@ -94,7 +114,7 @@ public Action TestFX(int client, int args) {
 }
 
 public Action StatusFX(int client, int args) {
- ReplyToCommand(client,"NiKo FX: enabled=%d particle=%d dispatch=%d head_hits=%d",LocalEnabled(),gParticle,gDispatch,gHits);
+ ReplyToCommand(client,"NiKo FX: enabled=%d particle=%d dispatch=%d head_hits=%d attacker_audio=%d sounds_sent=%d",LocalEnabled(),gParticle,gDispatch,gHits,gAttackerAudio.BoolValue,gAttackerSounds);
  return Plugin_Handled;
 }
 
