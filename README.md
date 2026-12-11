@@ -5,14 +5,14 @@
 | 模块 | 行为 | 依赖 |
 |---|---|---|
 | 受击音效 | 替换两个头部受击采样和一个头盔受击采样，保留游戏原有的触发和空间定位 | CSS |
-| 射手确认音 | 真人在自建 BOT 房打中敌方 BOT 的头并造成伤害时，给射手单独播放一次确认音。可以在击杀前触发。 | SourceMod、本地自建房 |
-| 爆头粒子 | 头部命中且造成生命值伤害时触发，非致死爆头同样有效 | 本地 LAN 房、SourceMod、兼容粒子包 |
+| 射手确认音 | 真人在自建 BOT 房打中敌方 BOT 的头并造成伤害时，给射手播放从自己的 CS2 游戏文件提取的命中反馈。根据头盔和击杀状态选择采样。 | SourceMod、本地自建房 |
+| 爆头粒子 | 头部命中且造成生命值伤害时触发，非致死爆头同样有效 | 本地自建房、SourceMod、兼容粒子包 |
 
-音效安装器仅写入三个 sound/player 文件。现有枪声、武器音效脚本、模型和 VPK 保留原样。
+射手确认音使用独立的 `sound/donk_cs2_hit` 路径。只安装射手确认音时，可以继续使用当前的枪声和受击音效。
 
-## 安装音效
+## 可选受击音效安装
 
-关闭 CSS，使用 Python 3.9+ 运行：
+需要替换自己被爆头时的受击声时，关闭 CSS 并运行以下命令。需要 Python 3.9+。
 
 ~~~powershell
 python install_audio.py 'D:/Steam/steamapps/common/Counter-Strike Source/cstrike' 'D:/Mods/previous-audio.vpk'
@@ -24,10 +24,19 @@ python install_audio.py 'D:/Steam/steamapps/common/Counter-Strike Source/cstrike
 
 ## 射手确认音与可选粒子
 
-用 SourceMod 的 spcomp 编译 **src/niko_headshot_fx.sp**，将生成的 SMX 放进 **cstrike/addons/sourcemod/plugins**。使用 **-insecure** 启动，自建 BOT 房即可使用射手确认音。**sm_niko_headshot_audio 0** 可关闭确认音。**sm_niko_fx_status** 中的 **sounds_sent** 是当前地图发给射手的次数。
+用 SourceMod 的 spcomp 编译 **src/niko_headshot_fx.sp**，将生成的 SMX 放进 **cstrike/addons/sourcemod/plugins**。使用 **-insecure** 启动，自建 BOT 房后即可使用已安装的射手采样。**sm_niko_headshot_audio 0** 可关闭确认音。**sm_niko_fx_status** 中的 **sounds_sent** 是当前地图发给射手的次数。
 
-从 1.2 起，击杀事件标记为爆头时也会补发确认音。这涵盖只在击杀事件里标记爆头的本地伤害插件。若同一次击杀的受伤事件已经播放过音效，就只响一次。
+1.5 的射手端需要七个原版采样，来源为 CS2 depot 2347770 的 game/csgo/pak01_dir.vpk。将五个 headshot_noarmor_01 到 05 和 headshot_armor_e1、headshot_armor_flesh 导出为 44.1 kHz 16 位单声道 PCM WAV，放到独立 custom 目录下的 sound/donk_cs2_hit。保留文件名。播放音量以 CS2 对应事件为基准，可用 **sm_niko_headshot_volume** 缩放。CSS 的混音和空间效果与 Source 2 不同。
+
+### 有头盔和无头盔时的反馈
+
+| 对手状态 | 爆头但未击杀 | 爆头击杀 |
+|---|---|---|
+| 无头盔 | 随机播放 `headshot_noarmor_01.wav` 至 `headshot_noarmor_05.wav` 之一，基准音量 0.5 | 从同一组采样中随机播放一个，基准音量 0.4 |
+| 有头盔 | 播放金属撞击声 `headshot_armor_e1.wav`，基准音量 0.5 | 同时播放金属撞击声（0.6）和 `headshot_armor_flesh.wav`（0.3），两层合为一次反馈 |
+
+非致死命中读取 `player_hurt` 的头部命中和护甲伤害。击杀读取 `player_death` 的爆头标记，并结合目标的头盔状态和同一游戏刻的护甲伤害选择采样。插件只给本地自建房里击中敌方 BOT 的真人射手发送确认音。同一次击杀的两个事件只产生一次反馈。[CS2 射手端音效事件配置](https://github.com/SteamTracking/GameTracking-CS2/blob/master/game/csgo/pak01_dir/soundevents/game_sounds_player.vsndevts)
 
 已有旧版 **0 - local headshot particles.vpk** 的用户可把它放进 **cstrike/custom**。对应粒子名为 **niko_csgo_headshot**，并由粒子清单注册。若另一套 MOD 已提供自己的 particles/particles_manifest.txt，把该粒子条目合入生效的清单。
 
-粒子使用 **sv_lan 1**。**sm_niko_fx_test** 在视角前测试粒子，**sm_niko_fx_status** 显示粒子注册状态和命中次数，**sm_niko_headshot_fx 0** 可关闭粒子。受击声仍由 CSS 自身播放，和射手确认音、粒子开关分别控制。
+从 1.3 起，本地自建房可以直接使用粒子。只有击杀事件标记为爆头时也会补发粒子。受伤事件已触发的情况下，同一击杀只显示一次。**sm_niko_fx_test** 在视角前测试粒子，**sm_niko_fx_status** 显示粒子注册状态和命中次数，**sm_niko_headshot_fx 0** 可关闭粒子。受击声仍由 CSS 自身播放，和射手确认音、粒子开关分别控制。
